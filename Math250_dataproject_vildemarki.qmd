@@ -1,0 +1,120 @@
+---
+title: "Does Budget or Language affect the Revenue and ROI in Horror Movies??"
+format: html
+author: Vilde Marki
+embed-resources: true
+---
+```{r}
+#| label: setup
+#| message: false 
+
+library (tidyverse)
+library(readxl)
+library(gt)
+library(scales)
+
+
+
+horror<- read_csv("horror_movies.csv")
+```
+
+Is there a relationship between budget and revenue in movies from the horror_movies dataset, and do we see any trends across different languages? One might expect that a higher budget would lead to higher revenue.
+
+Although there appears to be a strong relationship between budget and revenue at first glance, a closer look reveals that this is largely driven by outliers. When these are removed, the relationship becomes much weaker and is no longer clearly significant.
+
+```{r}
+no_na_horror <- horror %>% 
+  mutate(revenue_na = na_if(revenue, 0),
+         budget_na =na_if(budget, 0 ),
+         runtime_na =na_if(runtime,0),
+         ROI = revenue_na/budget_na)
+```
+
+
+```{r}
+#| warning: false 
+#| message: false
+#| fig-alt: A scaterplot that shows the relationship between revenue and budget in this "horror movies" data set, excluding all NAs. It shows a positive corelation between budget and revenue where most observations are concentrated towards zero, with some outliers driving the correlation. 
+
+
+ggplot(no_na_horror,
+       aes(y= revenue_na,
+           x = budget_na,
+           colour  = ifelse(budget_na > 1500000 | revenue_na > 26500000,
+                            "Upper quartile", #26531382 rounded to 26500000 for readability is the 3 quartile for revenue 
+                            "Lower 3 quartiles")))+ # 1500000 is the 3 quartile for budget,
+  geom_smooth(method = "lm")+
+  geom_point()+
+  scale_color_brewer(palette = "Dark2")+
+  scale_x_continuous(labels = label_number(scale = 1e-6, suffix = "M")) +
+  scale_y_continuous(labels = label_number(scale = 1e-6, suffix = "M"))+
+  labs(
+    title = "Relationship Between Budget and Revenue in Horror Movies",
+    x = "Budget (Millions USD)",
+    y = "Revenue (Millions USD)",
+    colour = "High Budget or Revenue") 
+```
+```{r}
+#| warning: false 
+#| message: false
+#| fig-alt: A scaterplot that shows that there is a weak correlation between budget and revenue in this data set for observations in the 1-3 quartile.
+
+
+no_na_horror %>% 
+  filter(revenue_na <26500000 & budget_na < 1500000  ) %>% 
+  ggplot(aes(y= revenue_na,
+           x = budget_na )) +
+  geom_smooth(method = "lm")+
+  geom_point()+
+  scale_color_brewer(palette = "Dark2")+
+  scale_x_continuous(labels = label_number(scale = 1e-6, suffix = "M")) +
+  scale_y_continuous(labels = label_number(scale = 1e-6, suffix = "M"))+
+  labs(
+    title = "Relationship Between Budget and Revenue in the Lower 3 Quartiles",
+    x = "Budget (Millions USD)",
+    y = "Revenue (Millions USD)") 
+```
+
+A linear regression shows a positive relationship between revenue and budget. In the figures, all observations with missing data have been excluded. However, the relationship weakens drasticly when the top quartile is removed, suggesting that high-budget, high-revenue films disproportionately drive the overall trend. Horror movies are often produced with relatively low budgets because they rely more on storytelling and atmosphere than on expensive actors or fancy locations.[^1] Instead, they emphasize camera techniques and suspense, making horror one of the least costly film genres to produce.[^1] At the same time, this can lead to high returns, often measured using return on investment (ROI). For simplicity, ROI in this analysis is calculated as revenue divided by budget, assuming that the budget represents the total cost of producing the film. The movie with the highest generated revenue in this dataset, It, is an example of this phenomenon. The film made 123 million dollar on a 35 million dollar budget, where strong marketing is likely a key reason for its high popularity, rather than the movie itself necessarily being the main driver[^2]. 
+
+[^1]: Parris, D. (2023, October 18). Why horror films are Hollywood’s best investment. Stat Significant. https://www.statsignificant.com/p/why-horror-films-are-hollywoods-best
+
+[^2]: Jackson, D. (2017, September 12). The big reason “It” broke so many crazy records. Thrillist. https://www.thrillist.com/entertainment/nation/it-movie-box-office-records
+
+Considering that ROI is important for investors when making movies, I wanted to explore whether the original language a movie is created in has any effect. The data is therefore grouped by original language and summarised using the median to reduce the influence of large outliers that could otherwise drive the results.  
+```{r}
+
+language_horror <- no_na_horror %>% 
+  group_by(original_language) %>% 
+  summarise(revenue_bylanguage = median(revenue_na, na.rm = TRUE),
+            budget_bylanguage = median(budget_na, na.rm = TRUE),
+            ROI = revenue_bylanguage/budget_bylanguage,
+            difference_revenue_budget = revenue_bylanguage - budget_bylanguage,
+            number_of_movies = n(), 
+            runtime_bylanguage = median(runtime_na, na.rm = TRUE),)%>% 
+  filter(number_of_movies >100) %>%  #Only keep languages with more than 100 observations 
+  arrange(-ROI)
+
+
+gt(language_horror) %>% 
+  fmt_number(
+    columns = c(revenue_bylanguage, budget_bylanguage, difference_revenue_budget, ROI, runtime_bylanguage),
+    suffixing = TRUE,
+    decimals = 2) %>% 
+  cols_label(
+  original_language = "Language",
+  revenue_bylanguage = "Revenue", 
+  budget_bylanguage = "Budget",
+  difference_revenue_budget = "Profit", 
+  number_of_movies = "Amount of Observations", 
+  runtime_bylanguage = "Runtime"
+  )
+
+```
+There does not seem to be a clear relationship between the original language of a movie and its ROI. Some languages, such as Swedish (sv), show a very high ROI, but this is likely due to the low average budget rather than especially high revenue.On the other hand, English(en) movies have many movies where some have high budgets or ROI, but overall showing a trend of high ROI.  This suggests that movies with smaller budgets can sometimes achieve higher returns relative to their cost, and that in the horror genre there is not necessarily a strong reward for having a high budget. 
+
+Overall, it seems that the differences we see are more related to budget size than to language itself. 
+
+
+
+
